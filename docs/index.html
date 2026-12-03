@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Transaction Capture</title>
+  <link rel="stylesheet" href="./styles.css">
+  <script defer src="./ocr/tesseract.min.js"></script>
+  <script type="module" src="./app.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="top-inner">
+      <div class="brand"><span class="brand-mark" aria-hidden="true">▤</span>Transaction Capture</div>
+      <span class="local-label">On-device OCR</span>
+    </div>
+  </header>
+  <main>
+    <div class="page-intro">
+      <h1>Review transactions</h1>
+      <p>Upload bank or PayMe screenshots, then review the extracted rows and classify recurring transactions with rules.</p>
+    </div>
+    <div class="workspace">
+      <section class="card upload" aria-labelledby="upload-title">
+        <h2 id="upload-title">Upload screenshots</h2>
+        <form id="upload-form">
+          <label for="account">Source account</label>
+          <select id="account" required><option value="">Choose an account</option></select>
+          <label class="file-area" for="screenshots">
+            <span class="file-symbol" aria-hidden="true">＋</span>
+            <strong id="file-text">Choose screenshots</strong>
+            <span>PNG, JPEG, or WebP · up to 12 MB each</span>
+          </label>
+          <input id="screenshots" type="file" accept="image/png,image/jpeg,image/webp" multiple class="file-input">
+          <button id="process" class="primary" type="submit" disabled>Process screenshots</button>
+        </form>
+        <p id="upload-status" class="upload-status" role="status"></p>
+        <ul id="upload-errors" class="upload-errors" hidden></ul>
+        <div class="config-tools">
+          <a class="quiet" id="download-config-template" href="./config-template.csv" download="config-template.csv">Download Config template</a>
+          <p class="config-note">The template includes all default accounts and categories. Use one row per entry and format the Code column as plain text before editing.</p>
+          <label class="config-picker">Upload Config CSV<input id="config" type="file" accept=".csv,text/csv"></label>
+        </div>
+        <p class="upload-note">Choose the account shown in the screenshots. You can add batches from other accounts to the same review.</p>
+      </section>
+      <section class="card review" aria-labelledby="review-title">
+        <header class="review-header">
+          <div><h2 id="review-title">Extracted rows</h2><p id="counts" aria-live="polite">No screenshots processed yet.</p></div>
+          <div class="review-tools">
+            <button type="button" id="open-rules" class="quiet rules-button">Rules</button>
+            <button type="button" id="clear" class="quiet" hidden>Clear review</button>
+          </div>
+        </header>
+        <div class="filters" id="filters" hidden aria-label="Filter transactions">
+          <button type="button" data-filter="all" aria-pressed="true">All rows</button>
+          <button type="button" data-filter="review" aria-pressed="false">Needs review</button>
+          <button type="button" data-filter="ready" aria-pressed="false">Ready to export</button>
+          <button type="button" data-filter="duplicates" aria-pressed="false">Repeats</button>
+          <button type="button" data-filter="transfers" aria-pressed="false">Transfers</button>
+        </div>
+        <section class="export-section" id="export-section" aria-labelledby="export-title" hidden>
+          <div>
+            <h3 id="export-title">Spreadsheet export</h3>
+            <p id="export-summary" aria-live="polite"></p>
+          </div>
+          <div class="export-actions">
+            <button type="button" id="copy-rows" class="primary" disabled>Copy rows</button>
+            <button type="button" id="download-csv" class="quiet rules-button" disabled>Download CSV</button>
+          </div>
+          <p id="export-status" class="export-status" role="status"></p>
+        </section>
+        <div class="table-scroll" id="table-scroll" hidden>
+          <table>
+            <thead><tr><th scope="col">Date</th><th scope="col">Transaction</th><th scope="col">Amount</th><th scope="col">Classification</th><th scope="col">Review</th></tr></thead>
+            <tbody id="rows"></tbody>
+          </table>
+        </div>
+        <div class="empty" id="empty">
+          <span aria-hidden="true" class="empty-mark">▤</span>
+          <p>Transactions will appear here</p>
+          <span>Start with a batch from one account.</span>
+        </div>
+      </section>
+    </div>
+    <footer>Screenshots are processed on your device. Rules and Config labels stay in this browser. Refreshing clears the review.</footer>
+  </main>
+  <dialog id="row-editor" aria-labelledby="row-heading">
+    <header class="dialog-header"><h2 id="row-heading">Edit transaction</h2><button type="button" class="quiet" data-close-dialog>Close</button></header>
+    <p id="row-source-text" class="dialog-note"></p>
+    <p id="row-evidence" class="dialog-note"></p>
+    <form id="row-edit-form">
+      <div class="dialog-grid row-values">
+        <label>Date<input type="date" id="row-date" min="2000-01-01" max="2099-12-31"></label>
+        <label>Amount (HKD)<input type="number" id="row-amount" min="0.01" max="9999999999.99" step="0.01" inputmode="decimal"></label>
+        <label>Direction<select id="row-direction"><option value="">Choose direction</option><option value="in">Money in</option><option value="out">Money out</option></select></label>
+      </div>
+      <div class="dialog-grid">
+        <label>Item name<input id="row-item" maxlength="120"></label>
+        <label>Other account or category<select id="row-other"></select></label>
+      </div>
+      <label>Remarks<input id="row-remarks" maxlength="240"></label>
+      <label class="quick-check"><input type="checkbox" id="row-quick-check"> Quick Check</label>
+      <p id="row-error" class="dialog-note" role="status"></p>
+      <div class="dialog-actions">
+        <button type="submit" class="primary">Save row</button>
+        <button type="button" id="rule-from-row" class="quiet">Create rule from row</button>
+        <button type="button" id="reset-row" class="quiet">Reset row</button>
+      </div>
+    </form>
+  </dialog>
+  <dialog id="rules-dialog" aria-labelledby="rules-heading">
+    <header class="dialog-header"><h2 id="rules-heading">Classification rules</h2><button type="button" class="quiet" data-close-dialog>Close</button></header>
+    <p class="dialog-note">A transaction must match every condition you set. If two rules match, the row goes to review. Load your Config CSV to use your categories.</p>
+    <div class="backup-tools">
+      <button type="button" id="export-rules" class="quiet rules-button" disabled>Export rules</button>
+      <label class="quiet rules-button backup-picker" for="import-rules">Import rules</label>
+      <input type="file" class="file-input" id="import-rules" accept=".json,application/json" aria-label="Import rules backup">
+      <p class="dialog-note">Backups include Config labels. Importing adds rules and skips copies of existing rules.</p>
+      <p class="dialog-note" id="backup-status" role="status"></p>
+    </div>
+    <ul id="rule-list" class="rule-list"></ul>
+    <button type="button" id="new-rule" class="quiet">New rule</button>
+    <form id="rule-form">
+      <label>Rule name<input id="rule-name" maxlength="80" required></label>
+      <fieldset>
+        <legend>Match conditions</legend>
+        <div class="dialog-grid">
+          <label>Source account<select id="rule-account"></select></label>
+          <label>Direction<select id="rule-direction"><option value="">Either direction</option><option value="in">Money in</option><option value="out">Money out</option></select></label>
+          <label>Counterparty (exact)<input id="rule-counterparty" maxlength="120"></label>
+          <label>Description contains<input id="rule-contains" maxlength="120"></label>
+        </div>
+      </fieldset>
+      <fieldset>
+        <legend>Result</legend>
+        <div class="dialog-grid">
+          <label>Item name<input id="rule-item" maxlength="120" required></label>
+          <label>Other account or category<select id="rule-other" required></select></label>
+        </div>
+        <label>Remarks<input id="rule-remarks" maxlength="240"></label>
+      </fieldset>
+      <p id="rule-error" class="dialog-note" role="status"></p>
+      <div class="dialog-actions">
+        <button type="submit" class="primary">Save rule</button>
+        <button type="button" id="delete-rule" class="quiet">Delete rule</button>
+      </div>
+    </form>
+  </dialog>
+  <dialog id="copy-dialog" aria-labelledby="copy-heading">
+    <header class="dialog-header"><h2 id="copy-heading">Copy rows to your spreadsheet</h2><button type="button" class="quiet" data-close-dialog>Close</button></header>
+    <p class="dialog-note">Copy the selected text, then paste into the first empty cell in column A.</p>
+    <textarea id="copy-text" aria-label="Rows to copy" readonly rows="7"></textarea>
+  </dialog>
+</body>
+</html>
