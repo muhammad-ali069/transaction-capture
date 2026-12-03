@@ -1,0 +1,36 @@
+# Transaction Capture
+
+Turn screenshots of HSBC and PayMe transactions into spreadsheet rows with on-device OCR.
+
+[Open Transaction Capture](https://muhammad-ali069.github.io/transaction-capture/)
+
+## How to use it
+
+1. Choose the source account and select one or more screenshots from its transaction history.
+2. Review extracted dates, amounts, payment directions, and classifications. Resolve possible repeats and transfers.
+3. Copy ready rows to a spreadsheet or download a CSV. The CSV includes the seven column headers.
+4. To customize the accounts and categories, download the Config template and upload your edited CSV. In **Rules**, create recurring classifications and export a JSON backup to reuse them in another browser.
+
+HSBC and PayMe are the supported screenshot layouts. The default Config uses sample accounting labels.
+
+## Privacy
+
+GitHub Pages serves the app, its sample Config, and the OCR engine and language models. The OCR worker runs on your device. The app processes selected images in memory and does not upload them, extracted transaction rows, or your Config. Rules and imported Config labels are stored in browser local storage for this site. Refreshing clears the transaction review. Files you export and the rows you paste are under your control.
+
+To inspect the data flow, start with [the page logic](docs/app.js), [the OCR worker setup](docs/ocr.js), and [the spreadsheet export](docs/spreadsheet.js). The app and OCR assets are served from the same site.
+
+## Run locally
+
+With Python 3 installed, run this from the repository root and open `http://localhost:8000/` in your browser.
+
+```sh
+python3 -m http.server 8000 --directory docs
+```
+
+## Deploy
+
+GitHub Pages serves `main` from `/docs`. The CSS, app code, and OCR assets are already in that folder.
+
+## License
+
+The Transaction Capture application code is licensed under [MIT](LICENSE). The bundled Tesseract OCR assets retain their Apache 2.0 licenses. See [Third-Party Notices](THIRD-PARTY-NOTICES.md).
