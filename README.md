@@ -1,8 +1,10 @@
 # Transaction Capture
 
-Turn screenshots of HSBC and PayMe transactions into spreadsheet rows with on-device OCR.
+Transaction Capture is my personal vibe coding project. I built it to extract transactions from banking app and PayMe screenshots and turn them into structured rows I can paste into my DIY expense logging template.
 
-[Open Transaction Capture](https://muhammad-ali069.github.io/transaction-capture/)
+The app is entirely open source and privacy focused. It is a static website with no server-side processing of screenshots, transaction data, or Config files.
+
+[Open Transaction Capture](https://muhammad-ali069.github.io/transaction-capture/) · [About this site](https://muhammad-ali069.github.io/transaction-capture/#about)
 
 ## How to use it
 

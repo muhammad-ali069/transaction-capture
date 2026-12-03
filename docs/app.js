@@ -519,3 +519,15 @@ rulesImport.addEventListener("change", async () => {
     rulesImport.disabled = false;
   }
 });
+
+function showCurrentPage() {
+  const showingAbout = window.location.hash === "#about";
+  byId("transactions").hidden = showingAbout;
+  byId("about").hidden = !showingAbout;
+  byId("transactions-link").removeAttribute("aria-current");
+  byId("about-link").removeAttribute("aria-current");
+  byId(showingAbout ? "about-link" : "transactions-link").setAttribute("aria-current", "page");
+}
+
+window.addEventListener("hashchange", showCurrentPage);
+showCurrentPage();

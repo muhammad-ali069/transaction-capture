@@ -12,10 +12,13 @@
   <header class="topbar">
     <div class="top-inner">
       <div class="brand"><span class="brand-mark" aria-hidden="true">▤</span>Transaction Capture</div>
-      <span class="local-label">On-device OCR</span>
+      <nav class="main-nav" aria-label="Main navigation">
+        <a id="transactions-link" href="#transactions" aria-current="page">Transactions</a>
+        <a id="about-link" href="#about">About this site</a>
+      </nav>
     </div>
   </header>
-  <main>
+  <main id="transactions">
     <div class="page-intro">
       <h1>Review transactions</h1>
       <p>Upload bank or PayMe screenshots, then review the extracted rows and classify recurring transactions with rules.</p>
@@ -83,6 +86,18 @@
       </section>
     </div>
     <footer>Screenshots are processed on your device. Rules and Config labels stay in this browser. Refreshing clears the review.</footer>
+  </main>
+  <main id="about" hidden>
+    <article class="card about-card" aria-labelledby="about-heading">
+      <h1 id="about-heading">About this site</h1>
+      <p class="about-intro">Transaction Capture is my personal vibe coding project. I built it to turn screenshots from banking apps and PayMe into structured rows I can paste into my DIY expense logging template.</p>
+      <h2>Privacy focused by design</h2>
+      <p>This is a static website hosted on GitHub Pages. The host serves the app files and OCR models. Your browser reads the screenshots, extracts and reviews the transactions, and prepares the export on your device. The app has no server-side data processing.</p>
+      <p>Screenshots, transaction rows, and imported Config files stay in your browser. Rules and Config labels are stored locally. You choose when to copy or download your data.</p>
+      <h2>Entirely open source</h2>
+      <p>The full application source is public under the MIT license. The bundled Tesseract OCR components and language models are also open source and retain their Apache 2.0 licenses.</p>
+      <a class="source-link" href="https://github.com/muhammad-ali069/transaction-capture">View the source on GitHub</a>
+    </article>
   </main>
   <dialog id="row-editor" aria-labelledby="row-heading">
     <header class="dialog-header"><h2 id="row-heading">Edit transaction</h2><button type="button" class="quiet" data-close-dialog>Close</button></header>

@@ -22,7 +22,6 @@ button:disabled { cursor: default; opacity: .55; }
 .top-inner { max-width: 1320px; margin: auto; min-height: 68px; display: flex; align-items: center; justify-content: space-between; padding: 0 32px; gap: 16px; }
 .brand { display: flex; align-items: center; gap: 11px; font-weight: 660; }
 .brand-mark { display: inline-grid; place-items: center; width: 32px; height: 32px; border-radius: 8px; background: #c2ece0; color: #144e49; }
-.local-label { color: #d0e4e8; font-size: .875rem; }
 main { max-width: 1320px; margin: auto; padding: 46px 32px 30px; }
 .page-intro { margin-bottom: 28px; }
 h1 { margin: 0 0 8px; font-size: clamp(2rem, 4vw, 2.75rem); letter-spacing: -.045em; line-height: 1.08; }
@@ -77,7 +76,7 @@ td:nth-child(2) { width: 42%; overflow-wrap: anywhere; }
 .empty-mark { display: inline-grid; place-items: center; width: 42px; height: 42px; background: #e8efef; border-radius: 10px; color: #34625d !important; font-size: 1.2rem; }
 footer { margin-top: 20px; font-size: .875rem; }
 @media (max-width: 880px) { .workspace { grid-template-columns: 1fr; } main { padding-top: 30px; } }
-@media (max-width: 500px) { .top-inner, main { padding-left: 16px; padding-right: 16px; } .local-label { display: none; } }
+@media (max-width: 500px) { .top-inner, main { padding-left: 16px; padding-right: 16px; } }
 .config-picker { display: block; margin-top: 17px; color: var(--muted); font-size: .875rem; line-height: 1.45; }
 .config-picker input { display: block; margin-top: 5px; max-width: 100%; font-size: .8125rem; }
 .review-tools { display: flex; align-items: center; gap: 14px; white-space: nowrap; }
@@ -126,3 +125,14 @@ dialog .quick-check input { width: auto; margin: 0; }
 .backup-picker:has(+ input:focus-visible) { outline: 3px solid #3a8279; outline-offset: 3px; }
 .backup-tools .dialog-note { flex-basis: 100%; margin: 0; }
 .config-note { margin: 5px 0 0; font-size: .875rem; line-height: 1.45; color: var(--muted); }
+.main-nav { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; font-size: .875rem; }
+.main-nav a { color: #e0edf0; text-decoration: none; padding: 8px 10px; border-radius: 7px; }
+.main-nav a[aria-current="page"], .main-nav a:hover { color: #fff; background: #254253; }
+.about-card { max-width: 760px; padding: clamp(20px, 4vw, 36px); }
+.about-card p { margin: 8px 0 18px; color: var(--muted); line-height: 1.65; }
+.about-card .about-intro { color: var(--ink); font-size: 1.0625rem; }
+.about-card h2 { margin-top: 24px; }
+.about-card .source-link { display: inline-block; font-weight: 650; color: var(--accent); }
+@media (max-width: 560px) {
+  .top-inner { flex-wrap: wrap; gap: 2px 14px; padding-block: 10px; }
+}
