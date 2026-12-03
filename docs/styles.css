@@ -122,6 +122,8 @@ dialog .quick-check input { width: auto; margin: 0; }
 .config-tools .config-picker { margin-top: 8px; }
 .backup-tools { display: flex; align-items: center; gap: 7px 9px; flex-wrap: wrap; padding: 10px 0 12px; border-bottom: 1px solid var(--line); }
 .backup-picker { cursor: pointer; }
+.backup-tools a { text-decoration: none; }
+.backup-tools a:hover { text-decoration: underline; }
 .backup-picker:has(+ input:focus-visible) { outline: 3px solid #3a8279; outline-offset: 3px; }
 .backup-tools .dialog-note { flex-basis: 100%; margin: 0; }
 .config-note { margin: 5px 0 0; font-size: .875rem; line-height: 1.45; color: var(--muted); }

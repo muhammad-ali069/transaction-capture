@@ -13,6 +13,8 @@ The app is entirely open source and privacy focused. It is a static website with
 3. Copy ready rows to a spreadsheet or download a CSV. The CSV includes the seven column headers.
 4. To customize the accounts and categories, download the Config template and upload your edited CSV. In **Rules**, create recurring classifications and export a JSON backup to reuse them in another browser.
 
+To get started with rules, use **Rules → Download sample rule → Import rules**. The sample classifies an outgoing HSBC transaction whose description contains `TO PAYME(HSBC)` as a top-up to PayMe. After import, you can edit it in the Rules list. [Download the sample rule](https://muhammad-ali069.github.io/transaction-capture/rules-template.json)
+
 HSBC and PayMe are the supported screenshot layouts. The default Config uses sample accounting labels.
 
 ## Privacy

@@ -127,10 +127,11 @@
     <header class="dialog-header"><h2 id="rules-heading">Classification rules</h2><button type="button" class="quiet" data-close-dialog>Close</button></header>
     <p class="dialog-note">A transaction must match every condition you set. If two rules match, the row goes to review. Load your Config CSV to use your categories.</p>
     <div class="backup-tools">
+      <a class="quiet rules-button" id="download-rules-template" href="./rules-template.json" download="rules-template.json">Download sample rule</a>
       <button type="button" id="export-rules" class="quiet rules-button" disabled>Export rules</button>
       <label class="quiet rules-button backup-picker" for="import-rules">Import rules</label>
       <input type="file" class="file-input" id="import-rules" accept=".json,application/json" aria-label="Import rules backup">
-      <p class="dialog-note">Backups include Config labels. Importing adds rules and skips copies of existing rules.</p>
+      <p class="dialog-note">To try the HSBC-to-PayMe example, download the sample and select Import rules. Imported rules are added to your setup and duplicate rules are skipped.</p>
       <p class="dialog-note" id="backup-status" role="status"></p>
     </div>
     <ul id="rule-list" class="rule-list"></ul>

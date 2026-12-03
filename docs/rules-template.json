@@ -1,0 +1,23 @@
+{
+  "format": "transaction-capture-rules",
+  "version": 1,
+  "config": {
+    "Accounts": ["100_PayMe", "102_HSBC"],
+    "Expense Category": [],
+    "Income Category": [],
+    "Others": []
+  },
+  "rules": [
+    {
+      "id": "sample-hsbc-payme-topup-v1",
+      "name": "HSBC to PayMe top-up",
+      "account": "102_HSBC",
+      "direction": "out",
+      "counterparty": "",
+      "contains": "TO PAYME(HSBC)",
+      "item": "Topup",
+      "remarks": "",
+      "other": "100_PayMe"
+    }
+  ]
+}
