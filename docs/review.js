@@ -14,6 +14,9 @@ function duplicateReason(left, right) {
   if (left.account !== right.account || left.imageId === right.imageId ||
       !left.direction || left.direction !== right.direction || !left.amount ||
       Number(left.amount) !== Number(right.amount)) return null;
+  if (left.timestamp && right.timestamp) {
+    return left.timestamp === right.timestamp ? "Matching transaction time" : null;
+  }
   const leftRef = bankReference(left);
   const rightRef = bankReference(right);
   if (leftRef && rightRef) return leftRef === rightRef ? "Matching bank reference" : null;
@@ -25,7 +28,10 @@ function duplicateReason(left, right) {
 
 function findDuplicates(rows, statuses) {
   // Prefer the better dated copy when the same row straddles the top of a screen.
-  const ordered = [...rows].sort((a, b) => Number(Boolean(b.date_candidate)) - Number(Boolean(a.date_candidate)));
+  const ordered = [...rows].sort((a, b) =>
+    Number(Boolean(b.date_candidate)) - Number(Boolean(a.date_candidate)) ||
+    Number(Boolean(b.timestamp)) - Number(Boolean(a.timestamp)) ||
+    (a.review?.length ?? 0) - (b.review?.length ?? 0));
   const representatives = [];
   for (const row of ordered) {
     const candidates = representatives
@@ -48,13 +54,20 @@ function findTransfers(rows, statuses) {
     const duplicate = statuses.get(row.id).duplicate;
     return row.decision === "repeat" ? false : !duplicate || row.decision === "keep";
   });
-  const debits = eligible.filter((row) => layoutForAccount(row.account) === "hsbc" &&
-    row.direction === "out" && description(row).startsWith("topaymehsbc"));
-  const credits = eligible.filter((row) => layoutForAccount(row.account) === "payme" &&
-    row.direction === "in" && description(row).startsWith("topuphsbc"));
+  const debitDestination = (row) => {
+    const layout = layoutForAccount(row.account);
+    if (layout === "hsbc" && description(row).startsWith("topaymehsbc")) return "payme";
+    if (["hsbc-card", "hangseng-card"].includes(layout) && description(row).includes("ocloctopus")) return "octopus";
+    return null;
+  };
+  const debits = eligible.filter((row) => row.direction === "out" && debitDestination(row));
+  const credits = eligible.filter((row) => row.direction === "in" &&
+    ((layoutForAccount(row.account) === "payme" && description(row).startsWith("topuphsbc")) ||
+     (layoutForAccount(row.account) === "octopus" && description(row).includes("八達通卡有限公司"))));
   const links = new Map();
   for (const debit of debits) {
     links.set(debit.id, credits.filter((credit) => debit.amount &&
+      layoutForAccount(credit.account) === debitDestination(debit) &&
       Number(debit.amount) === Number(credit.amount) &&
       (!credit.date_candidate || !debit.date_candidate || credit.date_candidate === debit.date_candidate)));
   }

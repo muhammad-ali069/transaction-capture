@@ -2,8 +2,9 @@ import { reviewRows } from "./review.js";
 import { extractScreenshot } from "./ocr.js";
 import { classify, configLabels, layoutForAccount, parseConfig, previewRow } from "./classification.js";
 import { defaultConfig } from "./default-config.js";
-import { clipboardRows, csvRows, exportDisposition, spreadsheetRow, transferClassification, transferKey } from "./spreadsheet.js";
+import { clipboardRows, csvRows, exportDisposition, transferClassification, transferKey } from "./spreadsheet.js";
 import { exportRuleBackup, importRuleBackup } from "./rule-backup.js";
+import { buildExportRows, identifyCardFees } from "./export-grouping.js";
 
 const byId = (id) => document.getElementById(id);
 const account = byId("account");
@@ -18,13 +19,20 @@ let nextImage = 1;
 let processing = false;
 let filter = "all";
 const transferChoices = new Map();
+const separateFees = new Set();
 let exportRows = [];
 const config = byId("config");
 const storageKey = "transaction-capture-settings-v1";
 let settings = { config: defaultConfig, rules: [] };
 try {
   const saved = JSON.parse(localStorage.getItem(storageKey));
-  if (saved?.config?.Accounts && Array.isArray(saved.rules)) settings = saved;
+  if (Array.isArray(saved?.config?.Accounts) && Array.isArray(saved.rules)) {
+    settings = saved;
+    const layouts = new Set(settings.config.Accounts.map(layoutForAccount));
+    const newAccounts = defaultConfig.Accounts.filter((label) =>
+      ["octopus", "hangseng-card", "hsbc-card"].includes(layoutForAccount(label)) && !layouts.has(layoutForAccount(label)));
+    settings.config.Accounts.push(...newAccounts);
+  }
 } catch { /* Continue with defaults if browser storage is unavailable. */ }
 let editingRow = null;
 let editingClassification = null;
@@ -83,7 +91,7 @@ config.addEventListener("change", async () => {
   try {
     if (file.size > 1024 * 1024) throw new Error("Choose a Config CSV under 1 MB.");
     const parsed = parseConfig(await file.text());
-    if (!parsed.Accounts.some(layoutForAccount)) throw new Error("Include PayMe (code 100) or HSBC (code 102) for screenshot uploads.");
+    if (!parsed.Accounts.some(layoutForAccount)) throw new Error("Include a supported account code (100, 102, 103, 110, or 113) for screenshot uploads.");
     settings.config = parsed;
     displayAccounts(parsed.Accounts);
     uploadStatus.textContent = saveSettings() ? "Config saved in this browser." : "Config loaded for this tab only.";
@@ -114,9 +122,10 @@ function rowActions(cell, row) {
   cell.append(actions);
 }
 
-function renderRow(row, status, classification, choice) {
+function renderRow(row, status, classification, choice, feePair) {
   const tr = node("tr");
   const date = node("td", row.date_candidate || "—", "date");
+  if (row.timestamp) date.append(node("div", row.timestamp.slice(11), "detail"));
   const details = node("td");
   details.append(node("strong", row.description_lines[0] || "Unclear description"));
   if (row.description_lines.length > 1) {
@@ -139,7 +148,7 @@ function renderRow(row, status, classification, choice) {
     `money ${row.direction === "in" ? "credit" : ""}`);
   const review = node("td");
   for (const [flag, label] of [
-    ["date_missing", "Date missing"], ["dates_differ", "Dates differ"],
+    ["date_missing", "Date missing"], ["dates_differ", "Dates differ"], ["time_missing", "Time obscured"],
     ["amount_needs_review", "Check amount"], ["description_missing", "Description missing"],
   ]) {
     if (row.review.includes(flag)) addBadge(review, label, "attention");
@@ -178,6 +187,22 @@ function renderRow(row, status, classification, choice) {
     }
     review.append(transferActions);
   }
+  if (feePair || separateFees.has(row.id)) {
+    const separate = separateFees.has(row.id);
+    const isFee = feePair?.fee.id === row.id;
+    addBadge(review, separate ? "Fee kept separate" : isFee ? "Fee matched to purchase" : "Includes matched fee", "transfer");
+    if (feePair && !isFee) review.append(node("div", `HKD ${currency.format(Number(feePair.fee.amount))} fee`, "row-note"));
+    const feeActions = node("div", null, "row-actions");
+    const change = node("button", separate ? "Check fee match again" : "Keep fee separate");
+    change.type = "button";
+    change.addEventListener("click", () => {
+      if (separate) separateFees.delete(row.id);
+      else separateFees.add(feePair.fee.id);
+      render();
+    });
+    feeActions.append(change);
+    review.append(feeActions);
+  }
   const actions = node("div", null, "row-actions");
   const edit = node("button", "Edit row");
   edit.type = "button";
@@ -196,7 +221,7 @@ function render() {
   const choices = new Map();
   const classifications = new Map();
   const dispositions = new Map();
-  exportRows = [];
+  const feePairs = identifyCardFees(effective, decisions, separateFees);
   for (const row of effective) {
     const status = decisions.get(row.id);
     const choice = status.transfer && transferChoices.get(transferKey(row, status.transfer));
@@ -207,8 +232,12 @@ function render() {
     choices.set(row.id, choice);
     classifications.set(row.id, classification);
     dispositions.set(row.id, disposition);
-    if (disposition === "ready") exportRows.push(spreadsheetRow(row, classification));
   }
+  for (const { fee, purchase } of feePairs.values()) {
+    dispositions.set(fee.id, dispositions.get(purchase.id) === "ready" ? "excluded" : "review");
+  }
+  const ready = effective.filter((row) => dispositions.get(row.id) === "ready");
+  exportRows = buildExportRows(ready.map((row) => ({ row, classification: classifications.get(row.id) })), feePairs);
   const needsReview = (row) => dispositions.get(row.id) === "review";
   const duplicate = (row) => Boolean(decisions.get(row.id).duplicate || row.decision);
   const transfer = (row) => Boolean(decisions.get(row.id).transfer);
@@ -220,8 +249,10 @@ function render() {
     "No screenshots processed yet.";
   byId("export-section").hidden = !rows.length;
   const remaining = effective.filter(needsReview).length;
-  const excluded = rows.length - remaining - exportRows.length;
-  byId("export-summary").textContent = `${exportRows.length} ready · ${remaining} need review · ${excluded} excluded`;
+  const excluded = rows.length - remaining - ready.length;
+  const readyText = exportRows.length === ready.length ? `${exportRows.length} ready` :
+    `${exportRows.length} export rows from ${ready.length} ready transactions`;
+  byId("export-summary").textContent = `${readyText} · ${remaining} need review · ${excluded} excluded`;
   byId("copy-rows").disabled = !exportRows.length || processing;
   byId("download-csv").disabled = !exportRows.length || processing;
   byId("export-status").textContent = "";
@@ -232,7 +263,7 @@ function render() {
   empty.hidden = Boolean(visible.length);
   empty.querySelector("p").textContent = rows.length ? "No rows match this filter" : "Transactions will appear here";
   empty.querySelector("span:last-child").hidden = Boolean(rows.length);
-  byId("rows").replaceChildren(...visible.map((row) => renderRow(row, decisions.get(row.id), classifications.get(row.id), choices.get(row.id))));
+  byId("rows").replaceChildren(...visible.map((row) => renderRow(row, decisions.get(row.id), classifications.get(row.id), choices.get(row.id), feePairs.get(row.id))));
 }
 
 async function upload(file, sourceAccount, imageId) {
@@ -286,6 +317,7 @@ for (const button of filters.querySelectorAll("button")) {
 byId("clear").addEventListener("click", () => {
   rows = [];
   transferChoices.clear();
+  separateFees.clear();
   filter = "all";
   for (const button of filters.querySelectorAll("button")) button.setAttribute("aria-pressed", String(button.dataset.filter === "all"));
   uploadStatus.textContent = "";

@@ -15,7 +15,9 @@ The app is entirely open source and privacy focused. It is a static website with
 
 To get started with rules, use **Rules → Download sample rule → Import rules**. The sample classifies an outgoing HSBC transaction whose description contains `TO PAYME(HSBC)` as a top-up to PayMe. After import, you can edit it in the Rules list. [Download the sample rule](https://muhammad-ali069.github.io/transaction-capture/rules-template.json)
 
-HSBC and PayMe are the supported screenshot layouts. The default Config uses sample accounting labels.
+The app supports HSBC banking, PayMe, Octopus, Hang Seng Mastercard, and HSBC Red Mastercard screenshot layouts. The default Config uses sample accounting labels.
+
+Octopus fares classified as Traffic are combined into a daily export row after review. Fees that clearly match a card purchase on the same screenshot and date are added to that purchase at export. Use **Keep fee separate** to override a suggested match.
 
 ## Privacy
 

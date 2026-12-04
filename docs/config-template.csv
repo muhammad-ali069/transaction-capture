@@ -1,7 +1,10 @@
 Type,Code,Name
 Account,100,PayMe
 Account,102,HSBC
+Account,103,Octopus
 Account,109,Cash
+Account,110,HangSang Master
+Account,113,HSBC Red Master Card
 Expense category,00,Meals
 Expense category,01,Transport
 Expense category,02,Shopping

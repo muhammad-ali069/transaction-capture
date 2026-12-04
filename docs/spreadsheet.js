@@ -1,3 +1,5 @@
+import { layoutForAccount } from "./classification.js";
+
 export const columns = [
   "Date", "Item Name", "Remarks", "Account (Credit) (From)",
   "Account (Debit) (To)", "Quick Check", "Amount",
@@ -12,7 +14,7 @@ export function transferClassification(row, other, classification, labels) {
   const to = other.account;
   if (!labels.includes(from) || !labels.includes(to)) return { status: "incomplete" };
   if (classification.item && classification.from === from && classification.to === to) return classification;
-  return { status: "transfer", item: "Topup", remarks: "", from, to };
+  return { status: "transfer", item: layoutForAccount(to) === "octopus" ? "Octopus Topup" : "Topup", remarks: "", from, to };
 }
 
 function validDate(value) {

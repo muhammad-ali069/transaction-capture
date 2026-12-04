@@ -28,7 +28,7 @@ function joinWords(words) {
 
 function readLines(tsv, bodyStart) {
   const groups = new Map();
-  for (const record of tsv.trim().split("\n").slice(1)) {
+  for (const record of tsv.trim().split("\n")) {
     const [level, , block, paragraph, line, , left, top, , height, , ...fields] = record.split("\t");
     const text = fields.join("\t").trim();
     if (level !== "5" || !text) continue;
@@ -40,7 +40,7 @@ function readLines(tsv, bodyStart) {
     words.sort((left, right) => left.left - right.left);
     const top = Math.min(...words.map((word) => word.top));
     const bottom = Math.max(...words.map((word) => word.top + word.height));
-    return { text: joinWords(words), body: joinWords(words.filter((word) => word.left >= bodyStart)), center: (top + bottom) / 2 };
+    return { left: words[0].left, text: joinWords(words), body: joinWords(words.filter((word) => word.left >= bodyStart)), center: (top + bottom) / 2 };
   }).sort((left, right) => left.center - right.center);
 }
 
@@ -77,6 +77,8 @@ function parseAmount(text) {
 const iso = (value) => value?.toISOString().slice(0, 10) ?? null;
 
 export function parseScreenshot(labelsTsv, amountsTsv, layout, width, height) {
+  if (layout === "octopus") return parseOctopus(labelsTsv, amountsTsv, width);
+  if (layout === "hangseng-card") return parseHangSeng(labelsTsv, width);
   const headings = [];
   const descriptions = [];
   for (const line of readLines(labelsTsv, Math.round(width * 0.145))) {
@@ -154,12 +156,87 @@ export async function extractScreenshot(file, layout) {
   }
   try {
     if (image.width * image.height > 20_000_000) throw new Error("Choose an image smaller than 20 megapixels.");
-    const split = Math.round(image.width * (layout === "payme" ? 0.69 : 0.705));
-    const right = Math.round(image.width * (layout === "payme" ? 0.987 : 1));
-    const labels = await recognize(image, 0, split, "eng+chi_tra", 11);
-    const amounts = await recognize(image, split, right, "eng", 6);
+    const split = Math.round(image.width * (layout === "octopus" ? 0.74 : layout === "payme" ? 0.69 : 0.705));
+    const right = Math.round(image.width * (layout === "octopus" ? 0.978 : layout === "payme" ? 0.987 : 1));
+    const labels = await recognize(image, 0, layout === "hangseng-card" ? image.width : split, "eng+chi_tra", 11);
+    const amounts = layout === "hangseng-card" ? "" : await recognize(image, split, right, "eng", 6);
     return parseScreenshot(labels, amounts, layout, image.width, image.height);
   } finally {
     image.close();
   }
+}
+
+function numericDate(year, month, day) {
+  return Number(month) >= 1 && Number(month) <= 12 ?
+    dateValue(day, months[Number(month) - 1], Number(year)) : null;
+}
+
+function parsedRow(date, parts, direction, amount, extra = {}) {
+  const review = [];
+  if (!date) review.push("date_missing");
+  if (!parts.length) review.push("description_missing");
+  if (!direction || !amount) review.push("amount_needs_review");
+  return {
+    date_candidate: iso(date), heading_date: iso(date), detail_date: null,
+    description_lines: parts, direction, amount, currency: amount ? "HKD" : null, review, ...extra,
+  };
+}
+
+const octopusDate = /\b(20\d{2})[-/]\s*(\d{2})[-/]\s*(\d{2})(?:\s+([01]\d|2[0-3]):([0-5]\d))?/;
+const octopusAmount = /^([+-])(\d+(?:,\d{3})*\.\d{1,2})$/;
+const octopusTraffic = /港鐵|九巴|龍運|城巴|富裕小輪|新渡輪|電車/;
+
+function parseOctopus(labelsTsv, amountsTsv, width) {
+  const labels = readLines(labelsTsv, Math.round(width * 0.145)).filter((line) => line.body && line.center > width * 0.24);
+  const rows = [];
+  for (const line of readLines(amountsTsv, 0)) {
+    const amount = octopusAmount.exec(line.text.normalize("NFKC").replace(/\s+/g, "").replace(/[−–]/g, "-"));
+    if (!amount) continue;
+    const value = Number(amount[2].replaceAll(",", ""));
+    if (value === 0) continue;
+    const nearby = labels.filter((label) => Math.abs(label.center - line.center) < width * 0.067);
+    const detail = nearby.map((label) => octopusDate.exec(label.body)).find(Boolean);
+    const date = detail && numericDate(detail[1], detail[2], detail[3]);
+    const parts = nearby.filter((label) => !octopusDate.test(label.body) && label.center < line.center + width * 0.015)
+      .map((label) => label.body.replace(/\s+(?:查看最新|AEG)$/, "").trim())
+      .filter((text) => /[\p{L}\p{N}]/u.test(text) && !/查看最新|消費摘要|交易紀錄|餘額/.test(text));
+    const timestamp = date && detail[4] ? `${iso(date)}T${detail[4]}:${detail[5]}` : null;
+    const row = parsedRow(date, parts, amount[1] === "+" ? "in" : "out", value.toFixed(2), {
+      timestamp, kind: amount[1] === "-" && parts.some((text) => octopusTraffic.test(text.replace(/\s+/g, ""))) ? "traffic" : null,
+    });
+    if (!timestamp) row.review.push("time_missing");
+    rows.push(row);
+  }
+  return rows;
+}
+
+const dayHeading = /^(\d{2})\/(\d{2})\/(20\d{2})$/;
+const hangSengAmount = /^HKD\s*(\d+(?:,\d{3})*\.\d{2})(?:\s*(CR))?$/i;
+
+function parseHangSeng(tsv, width) {
+  const rows = [];
+  let date = null;
+  let previousAmount = 0;
+  const lines = readLines(tsv, 0);
+  for (const line of lines) {
+    if (line.left < width * 0.1) {
+      const heading = dayHeading.exec(line.text);
+      if (heading) {
+        date = numericDate(heading[3], heading[2], heading[1]);
+        previousAmount = line.center;
+      }
+    }
+    if (line.left < width * 0.6) continue;
+    const amount = hangSengAmount.exec(line.text);
+    if (!amount) continue;
+    const lowerBound = Math.max(previousAmount, line.center - width * 0.25);
+    const parts = lines.filter((label) => label.center >= lowerBound && label.center < line.center &&
+      label.left >= width * 0.025 && label.left < width * 0.075 &&
+      !dayHeading.test(label.text) && /[\p{L}\p{N}]/u.test(label.text) &&
+      !/^Transaction History$/i.test(label.text))
+      .map((label) => label.text.replace(/\s+>$/, ""));
+    rows.push(parsedRow(date, parts, amount[2] ? "in" : "out", amount[1].replaceAll(",", "")));
+    previousAmount = line.center;
+  }
+  return rows;
 }

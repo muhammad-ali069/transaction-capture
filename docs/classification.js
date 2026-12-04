@@ -3,7 +3,7 @@ const configGroups = new Map([
   ["income category", "Income Category"], ["other", "Others"], ["others", "Others"],
 ]);
 const groupNames = [...new Set(configGroups.values())];
-const layoutsByCode = new Map([["100", "payme"], ["102", "hsbc"]]);
+const layoutsByCode = new Map([["100", "payme"], ["102", "hsbc"], ["103", "octopus"], ["110", "hangseng-card"], ["113", "hsbc-card"]]);
 export const layoutForAccount = (label) => layoutsByCode.get(label.split("_", 1)[0]);
 
 function csvRecords(text) {
@@ -78,6 +78,10 @@ export function classify(row, rules, labels) {
   if (row.manual) return classifyAs(row, row.manual, labels, "manual");
   if (matches.length > 1) return { status: "conflict", matches: matches.map((rule) => rule.name) };
   if (matches.length === 1) return classifyAs(row, matches[0], labels, "rule");
+  const transport = labels.includes("02_每日交通費") ? "02_每日交通費" : "01_Transport";
+  if (row.kind === "traffic" && labels.includes(transport)) {
+    return classifyAs(row, { item: "Traffic", other: transport }, labels, "automatic");
+  }
   return { status: "unclassified" };
 }
 
@@ -96,7 +100,7 @@ export function previewRow(original) {
   if (!original.correction) return original;
   const correction = original.correction;
   const review = original.review.filter((flag) =>
-    !(correction.dateConfirmed && ["date_missing", "dates_differ"].includes(flag)) &&
+    !(correction.dateConfirmed && ["date_missing", "dates_differ", "time_missing"].includes(flag)) &&
     !(correction.amountConfirmed && flag === "amount_needs_review") &&
     !(original.manual && flag === "description_missing"));
   if (!correction.date && !review.includes("date_missing")) review.push("date_missing");
@@ -104,5 +108,6 @@ export function previewRow(original) {
   return {
     ...original, review, date_candidate: correction.date, amount: correction.amount,
     direction: correction.direction, currency: correction.currency,
+    timestamp: correction.date && original.timestamp ? correction.date + original.timestamp.slice(10) : null,
   };
 }
