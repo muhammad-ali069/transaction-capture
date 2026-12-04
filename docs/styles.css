@@ -75,7 +75,7 @@ td:nth-child(2) { width: 42%; overflow-wrap: anywhere; }
 .empty p { margin: 12px 0 6px; font-size: 1rem; font-weight: 650; }
 .empty-mark { display: inline-grid; place-items: center; width: 42px; height: 42px; background: #e8efef; border-radius: 10px; color: #34625d !important; font-size: 1.2rem; }
 footer { margin-top: 20px; font-size: .875rem; }
-@media (max-width: 880px) { .workspace { grid-template-columns: 1fr; } main { padding-top: 30px; } }
+@media (max-width: 880px) { .workspace { grid-template-columns: minmax(0, 1fr); } main { padding-top: 30px; } }
 @media (max-width: 500px) { .top-inner, main { padding-left: 16px; padding-right: 16px; } }
 .config-picker { display: block; margin-top: 17px; color: var(--muted); font-size: .875rem; line-height: 1.45; }
 .config-picker input { display: block; margin-top: 5px; max-width: 100%; font-size: .8125rem; }
@@ -137,4 +137,87 @@ dialog .quick-check input { width: auto; margin: 0; }
 .about-card .source-link { display: inline-block; font-weight: 650; color: var(--accent); }
 @media (max-width: 560px) {
   .top-inner { flex-wrap: wrap; gap: 2px 14px; padding-block: 10px; }
+}
+
+@media (max-width: 1140px) {
+  .table-scroll { overflow: visible; }
+  .transaction-table { display: block; min-width: 0; }
+  .transaction-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .transaction-table tbody {
+    display: grid;
+    gap: 10px;
+    padding: 12px;
+    background: #f4f7f9;
+    border-top: 1px solid var(--line);
+    border-radius: 0 0 14px 14px;
+  }
+  .transaction-table tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr);
+    grid-template-areas: "date amount" "transaction transaction" "classification classification" "review review";
+    gap: 10px;
+    padding: 14px;
+    min-width: 0;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    background: var(--surface);
+  }
+  .transaction-table td {
+    width: auto;
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    overflow-wrap: anywhere;
+  }
+  .transaction-table .date { grid-area: date; color: var(--muted); white-space: normal; }
+  .transaction-table .money { grid-area: amount; text-align: right; font-size: 1rem; white-space: normal; }
+  .transaction-detail { grid-area: transaction; font-size: 1rem; }
+  .transaction-table .coding { grid-area: classification; padding-top: 10px; border-top: 1px solid var(--line); }
+  .transaction-review { grid-area: review; }
+  .transaction-review .row-actions { gap: 8px; }
+  .transaction-review .row-actions button { min-height: 44px; max-width: 100%; padding-inline: 12px; }
+  .transaction-review [data-action="edit"] { color: var(--accent); border-color: #b2d8cd; font-weight: 650; }
+}
+
+@media (max-width: 880px) {
+  main { padding-top: 22px; }
+  .workspace { gap: 16px; }
+  .page-intro { margin-bottom: 18px; }
+  .upload { padding: 16px; }
+  .upload form > label:first-child { margin-top: 16px; }
+  .file-area { min-height: 104px; padding-block: 12px; }
+  .review-header { padding: 15px 15px 12px; align-items: flex-start; }
+  .filters { padding: 0 15px 12px; }
+  .export-section { padding: 11px 15px 12px; }
+  .export-section:has(#copy-rows:not(:disabled)) {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    border-bottom: 1px solid var(--line);
+  }
+  .export-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .export-actions .primary { width: 100%; }
+  .main-nav a, .backup-picker, .backup-tools a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+  }
+  .primary, .filters button, .export-actions button, .review-tools button, dialog button { min-height: 44px; }
+  select, dialog input:not([type="checkbox"]), dialog textarea { min-height: 44px; font-size: 1rem; }
+  #config { width: 100%; min-width: 0; }
+  input[type="file"]::file-selector-button { min-height: 44px; }
+  dialog { max-height: calc(100dvh - 24px); overscroll-behavior: contain; }
+}
+
+@media (max-width: 560px) {
+  .export-section { grid-template-columns: minmax(0, 1fr); }
+  .export-actions button { padding-inline: 6px; }
 }

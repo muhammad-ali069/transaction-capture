@@ -48,7 +48,7 @@
       </section>
       <section class="card review" aria-labelledby="review-title">
         <header class="review-header">
-          <div><h2 id="review-title">Extracted rows</h2><p id="counts" aria-live="polite">No screenshots processed yet.</p></div>
+          <div><h2 id="review-title" tabindex="-1">Extracted rows</h2><p id="counts" aria-live="polite">No screenshots processed yet.</p></div>
           <div class="review-tools">
             <button type="button" id="open-rules" class="quiet rules-button">Rules</button>
             <button type="button" id="clear" class="quiet" hidden>Clear review</button>
@@ -73,9 +73,11 @@
           <p id="export-status" class="export-status" role="status"></p>
         </section>
         <div class="table-scroll" id="table-scroll" hidden>
-          <table>
-            <thead><tr><th scope="col">Date</th><th scope="col">Transaction</th><th scope="col">Amount</th><th scope="col">Classification</th><th scope="col">Review</th></tr></thead>
-            <tbody id="rows"></tbody>
+          <table class="transaction-table" role="table" aria-label="Extracted transactions">
+            <thead role="rowgroup">
+              <tr role="row"><th role="columnheader" scope="col">Date</th><th role="columnheader" scope="col">Transaction</th><th role="columnheader" scope="col">Amount</th><th role="columnheader" scope="col">Classification</th><th role="columnheader" scope="col">Review</th></tr>
+            </thead>
+            <tbody id="rows" role="rowgroup"></tbody>
           </table>
         </div>
         <div class="empty" id="empty">

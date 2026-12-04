@@ -124,9 +124,11 @@ function rowActions(cell, row) {
 
 function renderRow(row, status, classification, choice, feePair) {
   const tr = node("tr");
+  tr.setAttribute("role", "row");
+  tr.dataset.rowId = row.id;
   const date = node("td", row.date_candidate || "—", "date");
   if (row.timestamp) date.append(node("div", row.timestamp.slice(11), "detail"));
-  const details = node("td");
+  const details = node("td", null, "transaction-detail");
   details.append(node("strong", row.description_lines[0] || "Unclear description"));
   if (row.description_lines.length > 1) {
     details.append(node("div", row.description_lines.slice(1).join(" "), "detail"));
@@ -146,7 +148,7 @@ function renderRow(row, status, classification, choice, feePair) {
   const sign = row.direction === "in" ? "+" : row.direction === "out" ? "−" : "";
   const amount = node("td", row.amount ? `${sign} HKD ${currency.format(Number(row.amount))}` : "—",
     `money ${row.direction === "in" ? "credit" : ""}`);
-  const review = node("td");
+  const review = node("td", null, "transaction-review");
   for (const [flag, label] of [
     ["date_missing", "Date missing"], ["dates_differ", "Dates differ"], ["time_missing", "Time obscured"],
     ["amount_needs_review", "Check amount"], ["description_missing", "Description missing"],
@@ -206,10 +208,14 @@ function renderRow(row, status, classification, choice, feePair) {
   const actions = node("div", null, "row-actions");
   const edit = node("button", "Edit row");
   edit.type = "button";
+  edit.dataset.action = "edit";
   edit.addEventListener("click", () => openRow(row, classification));
   actions.append(edit);
   review.append(actions);
-  tr.append(date, details, amount, coding, review);
+  for (const cell of [date, details, amount, coding, review]) {
+    cell.setAttribute("role", "cell");
+    tr.append(cell);
+  }
   return tr;
 }
 
@@ -304,6 +310,11 @@ byId("upload-form").addEventListener("submit", async (event) => {
     uploadErrors.replaceChildren(...failures.map((failure) => node("li", failure)));
     uploadErrors.hidden = !failures.length;
     refreshForm();
+    if (added && !failures.length && window.matchMedia("(max-width: 880px)").matches) {
+      const heading = byId("review-title");
+      heading.focus({ preventScroll: true });
+      heading.scrollIntoView({ block: "start" });
+    }
   }
 });
 
@@ -388,17 +399,24 @@ byId("row-edit-form").addEventListener("submit", (event) => {
   const matchesExistingRule = editingClassification && editingClassification.item === item &&
     editingClassification.other === other && editingClassification.remarks === remarks;
   editingRow.manual = item && other && (editingRow.manual || !matchesExistingRule) ? { item, other, remarks } : null;
+  closeRowEditor();
+});
+
+function closeRowEditor() {
+  const rowId = editingRow.id;
   byId("row-editor").close();
   render();
-});
+  const edited = [...byId("rows").children].find((row) => row.dataset.rowId === rowId);
+  const target = edited?.querySelector('[data-action="edit"]') || filters.querySelector('[aria-pressed="true"]');
+  target?.focus({ preventScroll: true });
+}
 
 byId("reset-row").addEventListener("click", () => {
   if (!editingRow) return;
   delete editingRow.correction;
   delete editingRow.manual;
   delete editingRow.quickCheck;
-  byId("row-editor").close();
-  render();
+  closeRowEditor();
 });
 byId("rule-from-row").addEventListener("click", () => {
   if (!editingRow) return;
