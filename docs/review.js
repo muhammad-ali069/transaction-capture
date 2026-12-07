@@ -3,11 +3,13 @@ import { layoutForAccount } from "./classification.js";
 const normalize = (value) => value.normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
 const description = (row) => normalize(row.description_lines.join(" "));
 
+const rawDescription = (row) => row.description_lines.join(" ").normalize("NFKC").toUpperCase();
+
 function bankReference(row) {
   if (layoutForAccount(row.account) !== "hsbc") return null;
-  const detail = row.description_lines.join(" ").toUpperCase();
+  const detail = rawDescription(row);
   // EPS contains a short terminal reference. A full text/date match is safer for EPS.
-  return detail.match(/\b(?:HC[\dA-Z]{11,}|NB\d{9,}|T\d{6}[A-Z0-9]{4,})\b/)?.[0] ?? null;
+  return detail.match(/\b(?:HC[\dA-Z]{11,}|N[BC]\d{9,}|T\d{6}[A-Z0-9]{4,})\b/)?.[0] ?? null;
 }
 
 function duplicateReason(left, right) {
@@ -62,29 +64,48 @@ function pointsToTransfer(debit, credit, choice) {
   return choice?.from === debit.account && choice.to === credit.account;
 }
 
+function looksLikeBankPayment(row) {
+  const detail = rawDescription(row);
+  if (/\b(?:EPS\d*|APPLE\s?PAY|PAYME|OCTOPUS|SALARY|ATM|SALES|FEE|REFUND|REVERSAL|CASHBACK|REWARD)\b/.test(detail)) return false;
+  return Boolean(bankReference(row) ||
+    /^(?:\d{4}[\s-]+){3}\d{4}\b|^CR\s+TO\s+\d|\b(?:(?:BANK|FPS)\s+TRANSFER|(?:CARD|BILL)\s+PAYMENT)\b/.test(detail));
+}
+
 function transferRoute(debit, credit, classifications) {
   const from = layoutForAccount(debit.account);
   const to = layoutForAccount(credit.account);
   const outgoing = description(debit);
   const incoming = description(credit);
   if (from === "hsbc" && to === "payme" &&
-      outgoing.includes("topaymehsbc") && incoming.startsWith("topuphsbc")) return true;
+      outgoing.includes("topaymehsbc") && incoming.startsWith("topuphsbc")) return "known";
   if (isCard(from) && to === "octopus" && outgoing.includes("ocloctopus") &&
-      /八達通卡有限公司|octopuscardslimited|octopustopup/.test(incoming)) return true;
+      /八達通卡有限公司|octopuscardslimited|octopustopup/.test(incoming)) return "known";
   const debitRule = pointsToTransfer(debit, credit, classifications.get(debit.id));
   const creditRule = pointsToTransfer(debit, credit, classifications.get(credit.id));
-  if (debitRule && creditRule) return true;
-  return debitRule && from === "hsbc" && isCard(to) &&
-    /^(?:fps)?paymentthankyou/.test(incoming);
+  if (debitRule && creditRule) return "known";
+  if (from !== "hsbc" || !isCard(to) || !/^(?:fps)?paymentthankyou/.test(incoming)) return null;
+  if (debitRule) return "known";
+  return looksLikeBankPayment(debit) ? "bank-payment" : null;
 }
 
-function dateRank(debit, credit) {
+const dayMs = 86400000;
+
+function dateRank(debit, credit, route) {
   const left = Date.parse(debit.date_candidate);
   const right = Date.parse(credit.date_candidate);
-  if (!Number.isFinite(left) && !Number.isFinite(right)) return null;
-  if (!Number.isFinite(left) || !Number.isFinite(right)) return 3;
-  const days = Math.abs(left - right) / 86400000;
-  return days <= 2 ? days : null;
+  if (debit.timestamp && credit.timestamp && debit.timestamp !== credit.timestamp) return null;
+  if (Number.isFinite(left) && left === right) {
+    const missingTime = debit.timestamp && credit.timestamp ? 0 : 1;
+    return (route === "known" ? 0 : 2) + missingTime;
+  }
+  if (credit.relative_date === "today" && !Number.isFinite(right)) {
+    // Treat the day after the next visible heading as a suggestion only.
+    return Number.isFinite(left) && left - Date.parse(credit.prior_date) === dayMs ? 6 : null;
+  }
+  if (route !== "known" || (!Number.isFinite(left) && !Number.isFinite(right))) return null;
+  if (!Number.isFinite(left) || !Number.isFinite(right)) return 7;
+  const days = Math.abs(left - right) / dayMs;
+  return days <= 2 ? 3 + days : null;
 }
 
 function findTransfers(rows, statuses, classifications, choices, ignored) {
@@ -100,8 +121,10 @@ function findTransfers(rows, statuses, classifications, choices, ignored) {
   const pairs = [];
   for (const debit of eligible.filter((row) => row.direction === "out")) {
     for (const credit of creditsByAmount.get(Number(debit.amount)) ?? []) {
-      if (debit.account === credit.account || !transferRoute(debit, credit, classifications)) continue;
-      const rank = dateRank(debit, credit);
+      if (debit.account === credit.account) continue;
+      const route = transferRoute(debit, credit, classifications);
+      if (!route) continue;
+      const rank = dateRank(debit, credit, route);
       if (rank !== null) pairs.push({ debit, credit, rank });
     }
   }

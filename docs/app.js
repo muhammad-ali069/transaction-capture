@@ -237,7 +237,8 @@ function renderRow(row, status, classification, choice, feePair) {
 }
 
 function transferEvidence(row) {
-  const date = row.timestamp ? row.timestamp.replace("T", " ") : row.date_candidate || "Date obscured";
+  const date = row.timestamp?.replace("T", " ") || row.date_candidate ||
+    (row.relative_date === "today" ? (row.prior_date ? `Today (after ${row.prior_date})` : "Today") : "Date obscured");
   return [date, row.description_lines[0], row.filename].filter(Boolean).join(" · ");
 }
 

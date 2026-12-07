@@ -211,11 +211,13 @@ function parseOctopus(labelsTsv, amountsTsv, width) {
 }
 
 const dayHeading = /^(\d{2})\/(\d{2})\/(20\d{2})$/;
+const todayHeading = /^Today$/i;
 const hangSengAmount = /^HKD\s*(\d+(?:,\d{3})*\.\d{2})(?:\s*(CR))?$/i;
 
 function parseHangSeng(tsv, width) {
   const rows = [];
   let date = null;
+  let todayRows = null;
   let previousAmount = 0;
   const lines = readLines(tsv, 0);
   for (const line of lines) {
@@ -223,6 +225,12 @@ function parseHangSeng(tsv, width) {
       const heading = dayHeading.exec(line.text);
       if (heading) {
         date = numericDate(heading[3], heading[2], heading[1]);
+        for (const row of todayRows ?? []) row.prior_date = iso(date);
+        todayRows = null;
+        previousAmount = line.center;
+      } else if (todayHeading.test(line.text)) {
+        date = null;
+        todayRows = [];
         previousAmount = line.center;
       }
     }
@@ -232,10 +240,15 @@ function parseHangSeng(tsv, width) {
     const lowerBound = Math.max(previousAmount, line.center - width * 0.25);
     const parts = lines.filter((label) => label.center >= lowerBound && label.center < line.center &&
       label.left >= width * 0.025 && label.left < width * 0.075 &&
-      !dayHeading.test(label.text) && /[\p{L}\p{N}]/u.test(label.text) &&
+      !dayHeading.test(label.text) && !todayHeading.test(label.text) && /[\p{L}\p{N}]/u.test(label.text) &&
       !/^Transaction History$/i.test(label.text))
       .map((label) => label.text.replace(/\s+>$/, ""));
-    rows.push(parsedRow(date, parts, amount[2] ? "in" : "out", amount[1].replaceAll(",", "")));
+    const row = parsedRow(date, parts, amount[2] ? "in" : "out", amount[1].replaceAll(",", ""));
+    if (todayRows) {
+      row.relative_date = "today";
+      todayRows.push(row);
+    }
+    rows.push(row);
     previousAmount = line.center;
   }
   return rows;
