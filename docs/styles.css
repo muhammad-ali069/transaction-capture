@@ -221,3 +221,7 @@ dialog .quick-check input { width: auto; margin: 0; }
   .export-section { grid-template-columns: minmax(0, 1fr); }
   .export-actions button { padding-inline: 6px; }
 }
+
+.row-actions .transfer-combine { background: #eaf6f3; border-color: #b2d8cd; color: var(--accent); font-weight: 650; }
+.transfer-options { flex-direction: column; align-items: flex-start; }
+.transfer-options button { max-width: 100%; overflow-wrap: anywhere; text-align: left; }

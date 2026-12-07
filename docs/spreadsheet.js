@@ -5,8 +5,10 @@ export const columns = [
   "Account (Debit) (To)", "Quick Check", "Amount",
 ];
 
-export function transferKey(row, other) {
-  return [row.id, other.id].sort().join(":");
+export function combineTransferRow(debit, credit) {
+  const date = validDate(debit.date_candidate) ? debit.date_candidate : credit.date_candidate;
+  const flags = validDate(date) ? debit.review.filter((flag) => !["date_missing", "dates_differ"].includes(flag)) : debit.review;
+  return { ...debit, date_candidate: date, review: flags, quickCheck: Boolean(debit.quickCheck || credit.quickCheck) };
 }
 
 export function transferClassification(row, other, classification, labels) {
@@ -14,7 +16,10 @@ export function transferClassification(row, other, classification, labels) {
   const to = other.account;
   if (!labels.includes(from) || !labels.includes(to)) return { status: "incomplete" };
   if (classification.item && classification.from === from && classification.to === to) return classification;
-  return { status: "transfer", item: layoutForAccount(to) === "octopus" ? "Octopus Topup" : "Topup", remarks: "", from, to };
+  const layout = layoutForAccount(to);
+  const item = layout === "octopus" ? "Octopus Topup" : layout === "payme" ? "Topup" :
+    ["hsbc-card", "hangseng-card"].includes(layout) ? "Credit Card Payment" : "Transfer";
+  return { status: "transfer", item, remarks: "", from, to };
 }
 
 function validDate(value) {
@@ -28,7 +33,7 @@ export function exportDisposition(row, status, classification, transferChoice) {
     return "excluded";
   }
   if (row.review.length || (status.duplicate && row.decision !== "keep") ||
-      (status.transfer && !transferChoice) || !classification.item || !classification.from ||
+      (status.transfer && !transferChoice) || status.transferOptions?.length || !classification.item || !classification.from ||
       !classification.to || classification.from === classification.to ||
       !validDate(row.date_candidate) || row.currency !== "HKD" ||
       !/^\d+(?:\.\d{1,2})?$/.test(row.amount || "") || !(Number(row.amount) > 0)) {

@@ -9,7 +9,7 @@ The app is entirely open source and privacy focused. It is a static website with
 ## How to use it
 
 1. Choose the source account and select one or more screenshots from its transaction history.
-2. Review extracted dates, amounts, payment directions, and classifications. Resolve possible repeats and transfers.
+2. Review extracted dates, amounts, payment directions, and classifications. Open **Transfers** and choose **Combine into one record** when a debit and credit describe the same transfer. The result is one spreadsheet row. Choose **Undo transfer decision** to restore both entries.
 3. Copy ready rows to a spreadsheet or download a CSV. The CSV includes the seven column headers.
 4. To customize the accounts and categories, download the Config template and upload your edited CSV. In **Rules**, create recurring classifications and export a JSON backup to reuse them in another browser.
 

@@ -1,8 +1,8 @@
-import { reviewRows } from "./review.js";
+import { reviewRows, transferKey } from "./review.js";
 import { extractScreenshot } from "./ocr.js";
 import { classify, configLabels, layoutForAccount, parseConfig, previewRow } from "./classification.js";
 import { defaultConfig } from "./default-config.js";
-import { clipboardRows, csvRows, exportDisposition, transferClassification, transferKey } from "./spreadsheet.js";
+import { clipboardRows, csvRows, combineTransferRow, exportDisposition, transferClassification } from "./spreadsheet.js";
 import { exportRuleBackup, importRuleBackup } from "./rule-backup.js";
 import { buildExportRows, identifyCardFees } from "./export-grouping.js";
 
@@ -19,6 +19,7 @@ let nextImage = 1;
 let processing = false;
 let filter = "all";
 const transferChoices = new Map();
+const ignoredTransfers = new Set();
 const separateFees = new Set();
 let exportRows = [];
 const config = byId("config");
@@ -169,25 +170,41 @@ function renderRow(row, status, classification, choice, feePair) {
     rowActions(review, row);
   }
   if (status.transfer) {
+    const counterpart = status.transfer;
+    const debit = row.direction === "out" ? row : counterpart;
+    const credit = row.direction === "in" ? row : counterpart;
     const transferLabel = choice === "separate" ? "Kept separate" :
-      choice === "once" ? (row.direction === "in" ? "Other side of recorded transfer" : "Transfer recorded once") : "Possible transfer";
+      choice === "once" ? "Combined transfer" : "Possible transfer";
     addBadge(review, transferLabel, "transfer");
-    review.append(node("div", `Matches ${status.transfer.account}`, "row-note"));
-    const transferActions = node("div", null, "row-actions");
-    const choices = choice ? [["Undo transfer decision", null]] :
-      [["Record transfer once", "once"], ["Keep as separate transactions", "separate"]];
-    for (const [label, value] of choices) {
-      const button = node("button", label);
-      button.type = "button";
-      button.addEventListener("click", () => {
-        const key = transferKey(row, status.transfer);
-        if (value) transferChoices.set(key, value);
-        else transferChoices.delete(key);
-        render();
-      });
-      transferActions.append(button);
+    review.append(node("div", `${debit.account} → ${credit.account}`, "row-note"));
+    review.append(node("div", `Other entry · ${transferEvidence(counterpart)}`, "row-note"));
+    if (choice !== "separate" && debit.date_candidate !== credit.date_candidate) {
+      review.append(node("div", `Transfer date ${debit.date_candidate || credit.date_candidate}`, "row-note"));
     }
-    review.append(transferActions);
+    const actions = node("div", null, "row-actions");
+    if (choice) {
+      actions.append(transferButton("Undo transfer decision", row, counterpart, null));
+    } else {
+      actions.append(
+        transferButton("Combine into one record", row, counterpart, "once"),
+        transferButton("Keep as separate transactions", row, counterpart, "separate"),
+      );
+    }
+    review.append(actions);
+  } else if (status.transferOptions.length) {
+    addBadge(review, "Multiple possible matches", "attention");
+    const actions = node("div", null, "row-actions transfer-options");
+    for (const other of status.transferOptions) {
+      const label = `Combine with ${other.account} · ${transferEvidence(other)}`;
+      actions.append(transferButton(label, row, other, "once"));
+    }
+    actions.append(transferMatchToggle(row, false));
+    review.append(actions);
+  } else if (ignoredTransfers.has(row.id)) {
+    addBadge(review, "Kept separate");
+    const actions = node("div", null, "row-actions");
+    actions.append(transferMatchToggle(row, true));
+    review.append(actions);
   }
   if (feePair || separateFees.has(row.id)) {
     const separate = separateFees.has(row.id);
@@ -219,22 +236,61 @@ function renderRow(row, status, classification, choice, feePair) {
   return tr;
 }
 
+function transferEvidence(row) {
+  const date = row.timestamp ? row.timestamp.replace("T", " ") : row.date_candidate || "Date obscured";
+  return [date, row.description_lines[0], row.filename].filter(Boolean).join(" · ");
+}
+
+function transferMatchToggle(row, checkAgain) {
+  const button = node("button", checkAgain ? "Check for transfers again" : "Keep this transaction separate");
+  button.type = "button";
+  button.addEventListener("click", () => {
+    if (checkAgain) ignoredTransfers.delete(row.id);
+    else ignoredTransfers.add(row.id);
+    refreshTransferReview(row.id);
+  });
+  return button;
+}
+
+function transferButton(label, row, other, choice) {
+  const button = node("button", label, choice === "once" ? "transfer-combine" : "");
+  button.type = "button";
+  button.addEventListener("click", () => {
+    const key = transferKey(row, other);
+    if (choice) transferChoices.set(key, choice);
+    else transferChoices.delete(key);
+    refreshTransferReview(row.direction === "out" ? row.id : other.id);
+  });
+  return button;
+}
+
+function refreshTransferReview(rowId) {
+  render();
+  const target = [...byId("rows").children].find((element) => element.dataset.rowId === rowId);
+  const action = target?.querySelector('[data-action="edit"]');
+  (action || filters.querySelector('[aria-pressed="true"]'))?.focus({ preventScroll: true });
+}
+
 function render() {
   byId("open-rules").textContent = `Rules (${settings.rules.length})`;
   const effective = rows.map(previewRow);
-  const decisions = reviewRows(effective);
   const labels = configLabels(settings.config);
+  const original = new Map(effective.map((row) => [row.id, classify(row, settings.rules, labels)]));
+  const decisions = reviewRows(effective, { classifications: original, choices: transferChoices, ignored: ignoredTransfers });
   const choices = new Map();
+  const combined = new Map();
   const classifications = new Map();
   const dispositions = new Map();
   const feePairs = identifyCardFees(effective, decisions, separateFees);
   for (const row of effective) {
     const status = decisions.get(row.id);
     const choice = status.transfer && transferChoices.get(transferKey(row, status.transfer));
-    const originalClass = classify(row, settings.rules, labels);
-    const classification = choice === "once" && row.direction === "out" ?
-      transferClassification(row, status.transfer, originalClass, labels) : originalClass;
-    const disposition = exportDisposition(row, status, classification, choice);
+    const originalClass = original.get(row.id);
+    const primary = choice === "once" && row.direction === "out";
+    const classification = primary ? transferClassification(row, status.transfer, originalClass, labels) : originalClass;
+    const finalRow = primary ? combineTransferRow(row, status.transfer) : row;
+    if (primary) combined.set(row.id, finalRow);
+    const disposition = exportDisposition(finalRow, status, classification, choice);
     choices.set(row.id, choice);
     classifications.set(row.id, classification);
     dispositions.set(row.id, disposition);
@@ -243,15 +299,24 @@ function render() {
     dispositions.set(fee.id, dispositions.get(purchase.id) === "ready" ? "excluded" : "review");
   }
   const ready = effective.filter((row) => dispositions.get(row.id) === "ready");
-  exportRows = buildExportRows(ready.map((row) => ({ row, classification: classifications.get(row.id) })), feePairs);
+  exportRows = buildExportRows(ready.map((row) => ({
+    row: combined.get(row.id) ?? row, classification: classifications.get(row.id),
+  })), feePairs);
   const needsReview = (row) => dispositions.get(row.id) === "review";
   const duplicate = (row) => Boolean(decisions.get(row.id).duplicate || row.decision);
-  const transfer = (row) => Boolean(decisions.get(row.id).transfer);
-  const visible = effective.filter((row) => ({
-    all: true, review: needsReview(row), duplicates: duplicate(row), transfers: transfer(row), ready: dispositions.get(row.id) === "ready",
-  })[filter]);
+  const transfer = (row) => decisions.get(row.id).transfer || decisions.get(row.id).transferOptions.length;
+  const visible = effective.filter((row) => {
+    const status = decisions.get(row.id);
+    if (row.direction === "in" && choices.get(row.id) === "once") return false;
+    return {
+      all: true, review: needsReview(row), duplicates: duplicate(row),
+      transfers: Boolean(ignoredTransfers.has(row.id) || status.transferOptions.length ||
+        (status.transfer && row.direction === "out")),
+      ready: dispositions.get(row.id) === "ready",
+    }[filter];
+  });
   byId("counts").textContent = rows.length ?
-    `${rows.length} extracted · ${effective.filter(needsReview).length} need review · ${effective.filter((row) => transfer(row) && !choices.get(row.id)).length / 2} possible transfers` :
+    `${rows.length} extracted · ${effective.filter(needsReview).length} need review · ${effective.filter((row) => row.direction === "out" && transfer(row) && !choices.get(row.id)).length} possible transfers` :
     "No screenshots processed yet.";
   byId("export-section").hidden = !rows.length;
   const remaining = effective.filter(needsReview).length;
@@ -269,7 +334,8 @@ function render() {
   empty.hidden = Boolean(visible.length);
   empty.querySelector("p").textContent = rows.length ? "No rows match this filter" : "Transactions will appear here";
   empty.querySelector("span:last-child").hidden = Boolean(rows.length);
-  byId("rows").replaceChildren(...visible.map((row) => renderRow(row, decisions.get(row.id), classifications.get(row.id), choices.get(row.id), feePairs.get(row.id))));
+  byId("rows").replaceChildren(...visible.map((row) => renderRow(combined.get(row.id) ?? row, decisions.get(row.id),
+      classifications.get(row.id), choices.get(row.id), feePairs.get(row.id))));
 }
 
 async function upload(file, sourceAccount, imageId) {
@@ -328,6 +394,7 @@ for (const button of filters.querySelectorAll("button")) {
 byId("clear").addEventListener("click", () => {
   rows = [];
   transferChoices.clear();
+  ignoredTransfers.clear();
   separateFees.clear();
   filter = "all";
   for (const button of filters.querySelectorAll("button")) button.setAttribute("aria-pressed", String(button.dataset.filter === "all"));
