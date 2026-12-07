@@ -98,9 +98,14 @@ function dateRank(debit, credit, route) {
     const missingTime = debit.timestamp && credit.timestamp ? 0 : 1;
     return (route === "known" ? 0 : 2) + missingTime;
   }
-  if (credit.relative_date === "today" && !Number.isFinite(right)) {
-    // Treat the day after the next visible heading as a suggestion only.
-    return Number.isFinite(left) && left - Date.parse(credit.prior_date) === dayMs ? 6 : null;
+  const relative = !Number.isFinite(right) && credit.relative_date === "today" ? credit :
+    !Number.isFinite(left) && debit.relative_date === "today" ? debit : null;
+  if (relative) {
+    const dated = relative === credit ? left : right;
+    const prior = Date.parse(relative.prior_date);
+    const matchesDevice = dated === Date.parse(relative.suggested_date) && (!Number.isFinite(prior) || dated > prior);
+    // Either clue can suggest a pair. The dated entry supplies the date if confirmed.
+    return matchesDevice || dated - prior === dayMs ? 6 : null;
   }
   if (route !== "known" || (!Number.isFinite(left) && !Number.isFinite(right))) return null;
   if (!Number.isFinite(left) || !Number.isFinite(right)) return 7;

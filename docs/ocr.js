@@ -4,6 +4,7 @@ const monthPattern = months.join("|");
 const headingPattern = new RegExp(`^(?:(?:Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday)[,.]?\\s+)?(\\d{1,2})\\s+(${monthPattern})\\s+(20\\d{2})$`, "i");
 const detailPattern = new RegExp(`(?<!\\w)([0-9O]{1,2})(${monthPattern})(\\d{2})?(?!\\w)`, "gi");
 const amountPattern = /^(?<prefix>HKD)?(?<number>\d{1,3}(?:,\d{3})+\.\d{2}|\d+\.\d{2})(?<suffix>HKD)?$/;
+const todayHeading = /^Today$/i;
 const headingsToIgnore = new Set(["account information", "latest transactions", "transactions", "all", "search", "money in", "money out", "all fps"]);
 const workers = new Map();
 
@@ -84,7 +85,9 @@ export function parseScreenshot(labelsTsv, amountsTsv, layout, width, height) {
   for (const line of readLines(labelsTsv, Math.round(width * 0.145))) {
     const heading = headingPattern.exec(line.text);
     if (heading) headings.push({ center: line.center, value: dateValue(heading[1], heading[2], Number(heading[3])) });
-    else if (line.body && !headingsToIgnore.has(line.text.toLowerCase())) descriptions.push(line);
+    else if (line.left < width * 0.1 && todayHeading.test(line.text)) {
+      headings.push({ center: line.center, value: null, today: true });
+    } else if (line.body && !headingsToIgnore.has(line.text.toLowerCase())) descriptions.push(line);
   }
   const amountRows = readLines(amountsTsv, 0).map((line) => ({ ...line, ...parseAmount(line.text) })).filter((line) => line.match || /HKD/i.test(line.text));
   return amountRows.map((line, index) => {
@@ -105,6 +108,7 @@ export function parseScreenshot(labelsTsv, amountsTsv, layout, width, height) {
     if (!parts.length) review.push("description_missing");
     return {
       date_candidate: iso(detail ?? above?.value),
+      ...(above?.today && !detail ? { relative_date: "today", prior_date: iso(below?.value) } : {}),
       heading_date: iso(above?.value),
       detail_date: iso(detail),
       description_lines: parts,
@@ -211,7 +215,6 @@ function parseOctopus(labelsTsv, amountsTsv, width) {
 }
 
 const dayHeading = /^(\d{2})\/(\d{2})\/(20\d{2})$/;
-const todayHeading = /^Today$/i;
 const hangSengAmount = /^HKD\s*(\d+(?:,\d{3})*\.\d{2})(?:\s*(CR))?$/i;
 
 function parseHangSeng(tsv, width) {

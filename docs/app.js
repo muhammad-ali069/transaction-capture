@@ -127,7 +127,7 @@ function renderRow(row, status, classification, choice, feePair) {
   const tr = node("tr");
   tr.setAttribute("role", "row");
   tr.dataset.rowId = row.id;
-  const date = node("td", row.date_candidate || "—", "date");
+  const date = node("td", row.date_candidate || row.suggested_date || "—", "date");
   if (row.timestamp) date.append(node("div", row.timestamp.slice(11), "detail"));
   const details = node("td", null, "transaction-detail");
   details.append(node("strong", row.description_lines[0] || "Unclear description"));
@@ -151,7 +151,7 @@ function renderRow(row, status, classification, choice, feePair) {
     `money ${row.direction === "in" ? "credit" : ""}`);
   const review = node("td", null, "transaction-review");
   for (const [flag, label] of [
-    ["date_missing", "Date missing"], ["dates_differ", "Dates differ"], ["time_missing", "Time obscured"],
+    ["date_missing", row.suggested_date ? "Confirm suggested date" : "Date missing"], ["dates_differ", "Dates differ"], ["time_missing", "Time obscured"],
     ["amount_needs_review", "Check amount"], ["description_missing", "Description missing"],
   ]) {
     if (row.review.includes(flag)) addBadge(review, label, "attention");
@@ -236,9 +236,14 @@ function renderRow(row, status, classification, choice, feePair) {
   return tr;
 }
 
+function todayEvidence(row) {
+  const heading = row.prior_date ? `Today (after ${row.prior_date})` : "Today";
+  return row.suggested_date ? `${heading} · Device date ${row.suggested_date}` : heading;
+}
+
 function transferEvidence(row) {
   const date = row.timestamp?.replace("T", " ") || row.date_candidate ||
-    (row.relative_date === "today" ? (row.prior_date ? `Today (after ${row.prior_date})` : "Today") : "Date obscured");
+    (row.relative_date === "today" ? todayEvidence(row) : "Date obscured");
   return [date, row.description_lines[0], row.filename].filter(Boolean).join(" · ");
 }
 
@@ -339,11 +344,18 @@ function render() {
       classifications.get(row.id), choices.get(row.id), feePairs.get(row.id))));
 }
 
-async function upload(file, sourceAccount, imageId) {
+function localDate(now) {
+  const month = String(now.getMonth() + 1).padStart(2, "0");
+  const day = String(now.getDate()).padStart(2, "0");
+  return `${now.getFullYear()}-${month}-${day}`;
+}
+
+async function upload(file, sourceAccount, imageId, deviceDate) {
   const extracted = await extractScreenshot(file, layoutForAccount(sourceAccount));
   if (!extracted.length) throw new Error("No transaction rows found. Check the selected account and screenshot.");
   return extracted.map((row, index) => ({
     ...row, account: sourceAccount, filename: file.name, imageId, id: `${imageId}-${index}`, decision: null,
+    suggested_date: row.relative_date === "today" ? deviceDate : null,
   }));
 }
 
@@ -352,6 +364,7 @@ byId("upload-form").addEventListener("submit", async (event) => {
   if (processing || !account.value || !input.files.length) return;
   const files = Array.from(input.files);
   const sourceAccount = account.value;
+  const deviceDate = localDate(new Date());
   const failures = [];
   let added = 0;
   processing = true;
@@ -362,7 +375,7 @@ byId("upload-form").addEventListener("submit", async (event) => {
     for (const [index, file] of files.entries()) {
       uploadStatus.textContent = `Processing screenshot ${index + 1} of ${files.length}…`;
       try {
-        const result = await upload(file, sourceAccount, nextImage++);
+        const result = await upload(file, sourceAccount, nextImage++, deviceDate);
         rows.push(...result);
         added += result.length;
         render();
@@ -430,9 +443,10 @@ function openRow(row, classification) {
   editingClassification = classification.item ? { item: classification.item, other: row.direction === "out" ? classification.to : classification.from, remarks: classification.remarks } : null;
   const original = editingRow;
   byId("row-source-text").textContent = `${row.account} · ${row.description_lines.join(" · ") || "Unclear description"}`;
-  byId("row-evidence").textContent = original.heading_date || original.detail_date ?
+  byId("row-evidence").textContent = original.relative_date === "today" ? `Screen date ${todayEvidence(original)}` :
+    original.heading_date || original.detail_date ?
     `Screen date ${original.heading_date || "—"} · Transaction date ${original.detail_date || "—"}` : "";
-  byId("row-date").value = row.date_candidate || "";
+  byId("row-date").value = row.date_candidate || row.suggested_date || "";
   byId("row-amount").value = row.currency === "HKD" ? row.amount || "" : "";
   byId("row-direction").value = row.direction || "";
   byId("row-item").value = original.manual?.item || classification.item || "";
