@@ -15,6 +15,7 @@ const uploadErrors = byId("upload-errors");
 const filters = byId("filters");
 const currency = new Intl.NumberFormat("en-HK", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 let rows = [];
+const removalHistory = [];
 let nextImage = 1;
 let processing = false;
 let filter = "all";
@@ -227,7 +228,12 @@ function renderRow(row, status, classification, choice, feePair) {
   edit.type = "button";
   edit.dataset.action = "edit";
   edit.addEventListener("click", () => openRow(row, classification));
-  actions.append(edit);
+  const combined = choice === "once";
+  const remove = node("button", combined ? "Remove transfer" : "Remove row");
+  remove.type = "button";
+  remove.dataset.action = "remove";
+  remove.addEventListener("click", () => removeRows(row.id, combined ? status.transfer.id : null));
+  actions.append(edit, remove);
   review.append(actions);
   for (const cell of [date, details, amount, coding, review]) {
     cell.setAttribute("role", "cell");
@@ -277,6 +283,30 @@ function refreshTransferReview(rowId) {
   (action || filters.querySelector('[aria-pressed="true"]'))?.focus({ preventScroll: true });
 }
 
+function removeRows(rowId, counterpartId) {
+  const batch = [];
+  rows = rows.filter((row, index) => {
+    if (row.id !== rowId && row.id !== counterpartId) return true;
+    batch.push({ row, index });
+    return false;
+  });
+  if (!batch.length) return;
+  removalHistory.push(batch);
+  render();
+  byId("undo-removal").focus();
+}
+
+byId("undo-removal").addEventListener("click", () => {
+  const batch = removalHistory.pop();
+  if (!batch) return;
+  for (const { row, index } of batch) rows.splice(index, 0, row);
+  render();
+  const restored = [...byId("rows").children].find((element) =>
+    batch.some(({ row }) => row.id === element.dataset.rowId));
+  const edit = restored?.querySelector('[data-action="edit"]');
+  (edit || byId("review-title")).focus();
+});
+
 function render() {
   byId("open-rules").textContent = `Rules (${settings.rules.length})`;
   const effective = rows.map(previewRow);
@@ -323,7 +353,7 @@ function render() {
   });
   byId("counts").textContent = rows.length ?
     `${rows.length} extracted · ${effective.filter(needsReview).length} need review · ${effective.filter((row) => row.direction === "out" && transfer(row) && !choices.get(row.id)).length} possible transfers` :
-    "No screenshots processed yet.";
+    removalHistory.length ? "No rows left in review." : "No screenshots processed yet.";
   byId("export-section").hidden = !rows.length;
   const remaining = effective.filter(needsReview).length;
   const excluded = rows.length - remaining - ready.length;
@@ -333,13 +363,17 @@ function render() {
   byId("copy-rows").disabled = !exportRows.length || processing;
   byId("download-csv").disabled = !exportRows.length || processing;
   byId("export-status").textContent = "";
-  byId("clear").hidden = !rows.length;
+  const lastRemoval = removalHistory.at(-1);
+  byId("removal-notice").hidden = !lastRemoval;
+  byId("removal-status").textContent = lastRemoval ? (lastRemoval.length > 1 ? "Transfer removed." : "Row removed.") : "";
+  byId("clear").hidden = !rows.length && !lastRemoval;
   filters.hidden = !rows.length;
   byId("table-scroll").hidden = !visible.length;
   const empty = byId("empty");
   empty.hidden = Boolean(visible.length);
-  empty.querySelector("p").textContent = rows.length ? "No rows match this filter" : "Transactions will appear here";
-  empty.querySelector("span:last-child").hidden = Boolean(rows.length);
+  empty.querySelector("p").textContent = rows.length ? "No rows match this filter" :
+    lastRemoval ? "All rows removed" : "Transactions will appear here";
+  empty.querySelector("span:last-child").hidden = Boolean(rows.length || lastRemoval);
   byId("rows").replaceChildren(...visible.map((row) => renderRow(combined.get(row.id) ?? row, decisions.get(row.id),
       classifications.get(row.id), choices.get(row.id), feePairs.get(row.id))));
 }
@@ -407,6 +441,7 @@ for (const button of filters.querySelectorAll("button")) {
 }
 byId("clear").addEventListener("click", () => {
   rows = [];
+  removalHistory.length = 0;
   transferChoices.clear();
   ignoredTransfers.clear();
   separateFees.clear();

@@ -54,6 +54,10 @@
             <button type="button" id="clear" class="quiet" hidden>Clear review</button>
           </div>
         </header>
+        <div class="removal-notice" id="removal-notice" hidden>
+          <span id="removal-status" role="status"></span>
+          <button type="button" id="undo-removal" class="quiet">Undo removal</button>
+        </div>
         <div class="filters" id="filters" hidden aria-label="Filter transactions">
           <button type="button" data-filter="all" aria-pressed="true">All rows</button>
           <button type="button" data-filter="review" aria-pressed="false">Needs review</button>

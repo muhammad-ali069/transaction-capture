@@ -71,6 +71,9 @@ td:nth-child(2) { width: 42%; overflow-wrap: anywhere; }
 .pill.transfer { background: #e2f3ef; color: #145c51; }
 .row-actions { display: flex; gap: 5px; flex-wrap: wrap; margin-top: 8px; }
 .row-actions button { padding: 4px 8px; }
+.row-actions [data-action="remove"] { color: #8c292e; }
+.removal-notice { display: flex; align-items: center; gap: 12px; margin: 0 23px 12px; padding-inline: 12px; border: 1px solid var(--line); border-radius: 8px; color: var(--muted); font-size: .875rem; }
+.removal-notice button { min-height: 44px; font-weight: 650; }
 .empty { border-top: 1px solid var(--line); padding: 65px 20px; text-align: center; font-size: .875rem; }
 .empty p { margin: 12px 0 6px; font-size: 1rem; font-weight: 650; }
 .empty-mark { display: inline-grid; place-items: center; width: 42px; height: 42px; background: #e8efef; border-radius: 10px; color: #34625d !important; font-size: 1.2rem; }
@@ -196,6 +199,7 @@ dialog .quick-check input { width: auto; margin: 0; }
   .file-area { min-height: 104px; padding-block: 12px; }
   .review-header { padding: 15px 15px 12px; align-items: flex-start; }
   .filters { padding: 0 15px 12px; }
+  .removal-notice { margin-inline: 15px; }
   .export-section { padding: 11px 15px 12px; }
   .export-section:has(#copy-rows:not(:disabled)) {
     position: sticky;
